@@ -204,3 +204,20 @@ def test_zero_margin_percentages_and_association_outcome_are_na(tmp_path, result
     headers = [joined.cell(3, c).value for c in range(1, joined.max_column + 1)]
     outcome_col = headers.index("assoc_mapped: outcome") + 1
     assert joined.cell(4, outcome_col).value == "N/A"
+
+
+def test_source_text_starting_with_equals_is_written_as_text(tmp_path: Path) -> None:
+    source = _write(tmp_path / "labels.csv", "=S1", "label", lambda i: "=1+1" if i % 2 else "ok")
+    spec = profile.ReportProfile((profile.DatasetSpec("d", str(source), title="=Dataset"),))
+    output = generate_workbook(tmp_path / "out.xlsx", profile.evaluate_profile(spec))
+    workbook = load_workbook(output)
+    formulas = [
+        f"{sheet.title}!{cell.coordinate}"
+        for sheet in workbook
+        for row in sheet.iter_rows()
+        for cell in row
+        if cell.data_type == "f"
+    ]
+    assert formulas == []  # Excel would show 2 (or an error) instead of the label
+    joined = workbook["Joined_Data"]
+    assert [joined.cell(5, column).value for column in (1, 4)] == ["=S1", "=1+1"]
