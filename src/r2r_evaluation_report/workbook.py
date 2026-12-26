@@ -118,7 +118,7 @@ def _text(value: Any, default: str = "") -> str:
 
 def _norm(value: Any) -> str:
     text = unicodedata.normalize("NFKC", _text(value)).casefold()
-    return re.sub(r"[^a-z0-9]+", "", text)
+    return re.sub(r"[^a-z0-9]+", "", text) or re.sub(r"[\W_]+", "", text)
 
 
 def _samples(evaluation: Any) -> list[Any]:

@@ -60,7 +60,10 @@ class DataContractError(ValueError):
 
 
 def _normalise(value: object) -> str:
-    return re.sub(r"[^a-z0-9]+", "", unicodedata.normalize("NFKC", str(value)).casefold())
+    text = unicodedata.normalize("NFKC", str(value)).casefold()
+    # Text without an ASCII letter or digit (e.g. Korean labels and sample names) keeps
+    # its own letters: an empty key would make all such labels one and the same.
+    return re.sub(r"[^a-z0-9]+", "", text) or re.sub(r"[\W_]+", "", text)
 
 
 _NAME_ALIASES = ("name", "sample name", "sample", "device name", "id")
