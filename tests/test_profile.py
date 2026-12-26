@@ -200,6 +200,23 @@ def test_label_kind_reads_inspector_matrix_and_long_exports(tmp_path: Path) -> N
     assert google.raw_labels == (core.MISSING_LABEL, "GOOD")
 
 
+def test_inspector_long_export_reads_the_verdict_column_whatever_its_case(tmp_path: Path) -> None:
+    rows = [
+        {
+            "Image_Path": f"C:/slices/20260731_7kgf_sam1_rgb_{r}_{n}.png",
+            "Provider": "gemini",
+            "Model_ID": "g-flash",
+            "Status": "succeeded",
+            "Verdict": OPTICAL[index % 3],
+        }
+        for index, (r, n) in enumerate(GRID)
+    ]
+    dataset = core.parse_dataset(
+        _csv(tmp_path / "long.csv", rows), "label", model_column="gemini:g-flash"
+    )
+    assert dataset.raw_labels == OPTICAL  # every verdict used to be read as (missing)
+
+
 def test_inspector_matrix_maps_every_unfinished_task_status_to_missing(tmp_path: Path) -> None:
     # Printed-Device-AI-Inspector writes the task status into the matrix cell of every task
     # that did not succeed; these are all the values of its TaskStatus besides "succeeded".

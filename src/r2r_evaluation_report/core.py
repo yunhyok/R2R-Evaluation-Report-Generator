@@ -724,6 +724,7 @@ def _inspector_rows(
         provider_header = next((h for h in headers if _normalise(h) == "provider"), None)
         model_header = next((h for h in headers if _normalise(h) == "modelid"), None)
         status_header = next((h for h in headers if _normalise(h) == "status"), None)
+        verdict_header = next(h for h in headers if _normalise(h) == "verdict")
         if not provider_header or not model_header:
             raise DataContractError(f"{context}: long export needs provider and model_id")
     elif model_column not in headers:
@@ -744,7 +745,7 @@ def _inspector_rows(
             key = f"{row.get(provider_header, '')}:{row.get(model_header, '')}"
             if key != model_column:
                 continue
-            value = row.get("verdict")
+            value = row.get(verdict_header)
             if status_header and _normalise(row.get(status_header)) not in {"", "succeeded"}:
                 value = None
         else:
