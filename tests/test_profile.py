@@ -200,6 +200,36 @@ def test_label_kind_reads_inspector_matrix_and_long_exports(tmp_path: Path) -> N
     assert google.raw_labels == (core.MISSING_LABEL, "GOOD")
 
 
+def test_inspector_matrix_maps_every_unfinished_task_status_to_missing(tmp_path: Path) -> None:
+    # Printed-Device-AI-Inspector writes the task status into the matrix cell of every task
+    # that did not succeed; these are all the values of its TaskStatus besides "succeeded".
+    statuses = (
+        "pending",
+        "running",
+        "retryable_failed",
+        "terminal_failed",
+        "unknown_outcome",
+        "cancelled",
+        "interrupted",
+    )
+    rows = [
+        {
+            "image_path": f"C:/slices/20260731_7kgf_sam1_rgb_{r}_{n}.png",
+            "image_sha256": "abc",
+            "agreement": "single",
+            "gemini:g-flash": statuses[index] if index < len(statuses) else OPTICAL[index % 3],
+            "gemini:g-flash actual_model_id": "g-flash",
+            "gemini:g-flash reason": "",
+        }
+        for index, (r, n) in enumerate(GRID)
+    ]
+    matrix = _csv(tmp_path / "matrix.csv", rows)
+    dataset = core.parse_dataset(matrix, "label", model_column="gemini:g-flash")
+    values = [record.value for record in dataset.sheets[0].records]
+    assert values[: len(statuses)] == [core.MISSING_LABEL] * len(statuses)
+    assert set(dataset.raw_labels) == {*OPTICAL, core.MISSING_LABEL}
+
+
 # ------------------------------------------------------------------------ profiles
 
 
