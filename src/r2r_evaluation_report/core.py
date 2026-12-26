@@ -822,6 +822,8 @@ def _read_csv(path: Path) -> tuple[list[str], list[dict[str, str]], str]:
                 reader = csv.DictReader(handle)
                 if not reader.fieldnames:
                     raise DataContractError("CSV has no header row")
+                # Header matching strips the names, so the row keys must be stripped too.
+                reader.fieldnames = [name.strip() for name in reader.fieldnames]
                 return list(reader.fieldnames), list(reader), encoding
         except UnicodeDecodeError as error:
             last_error = error
@@ -1250,6 +1252,10 @@ def _parse(
                 worksheet.iter_rows(
                     min_row=info.header_row, max_row=info.header_row, values_only=True
                 )
+            )
+            # Header matching strips the names, so the row keys must be stripped too.
+            header_values = tuple(
+                header.strip() if isinstance(header, str) else header for header in header_values
             )
             metadata = SourceMetadata(
                 base_metadata.path,

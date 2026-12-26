@@ -66,6 +66,31 @@ def test_csv_contract_preserves_optional_fields_and_accepts_leading_zero_coordin
     )
 
 
+def test_headers_padded_with_spaces_are_read_like_clean_headers(tmp_path: Path) -> None:
+    # "name, row, node, ..." (a space after each comma) is a common hand-written CSV header.
+    rows = [
+        {" name": "SAM 11", " row": row, "node ": node, " prediction": "Normal", " confidence": 0.8}
+        for row in range(1, 27)
+        for node in range(1, 39)
+    ]
+    for row in rows:
+        row.update({" prob_Normal ": 0.8, " prob_Open": 0.1, "prob_Short ": 0.1})
+    source = tmp_path / "prediction.csv"
+    _csv(source, rows)
+    assert core.discover_worksheets(source, "prediction")
+    record = core.parse_dataset(source, "prediction").sheets[0].records[0]
+    assert (record.value, record.confidence, record.prob_normal) == ("Normal", 0.8, 0.8)
+
+    workbook = Workbook()
+    workbook.active.append(list(rows[0]))
+    for row in rows:
+        workbook.active.append(list(row.values()))
+    xlsx = tmp_path / "prediction.xlsx"
+    workbook.save(xlsx)
+    record = core.parse_dataset(xlsx, "prediction").sheets[0].records[0]
+    assert (record.value, record.confidence, record.prob_normal) == ("Normal", 0.8, 0.8)
+
+
 @pytest.mark.parametrize(
     "change, expected",
     [
