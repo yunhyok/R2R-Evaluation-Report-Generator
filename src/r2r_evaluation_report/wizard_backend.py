@@ -346,8 +346,22 @@ def generate(
     registry: SchemeRegistry | None = None,
 ) -> tuple[Path, Path | None]:
     """Evaluate, render, verify and commit the workbook(s); also saves the profile JSON."""
-    from .workbook import generate_workbook, generate_workbook_pair, verify_workbook
+    from .workbook import (
+        derive_color_only_path,
+        generate_workbook,
+        generate_workbook_pair,
+        verify_workbook,
+    )
 
+    output = Path(output_path)
+    # Committing replaces the destination files: none of them may be a source file.
+    destinations = [output, output.with_suffix(".profile.json")]
+    if profile.options.color_only_copy:
+        destinations.append(derive_color_only_path(output))
+    sources = {Path(spec.path).resolve() for spec in profile.datasets}
+    clashes = [str(path) for path in destinations if path.resolve() in sources]
+    if clashes:
+        raise DataContractError("출력 파일은 입력 파일과 달라야 합니다: " + ", ".join(clashes))
     cancel = cancel_event or Event()
     if progress:
         progress(10, "비교 지표를 계산하는 중…")
@@ -358,7 +372,6 @@ def generate(
         raise GenerationCancelled()
     if progress:
         progress(45, "Excel 통합문서를 작성하는 중…")
-    output = Path(output_path)
     if profile.options.color_only_copy:
         with_codes, color_only = generate_workbook_pair(output, result, cancel_check=cancel)
     else:
