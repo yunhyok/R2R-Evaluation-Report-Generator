@@ -28,7 +28,8 @@ USER_FILE_NAME = "label_schemes.json"
 
 def normalise(value: object) -> str:
     """Case/spacing/punctuation-insensitive key shared with :mod:`core`."""
-    return re.sub(r"[^a-z0-9]+", "", unicodedata.normalize("NFKC", str(value)).casefold())
+    text = unicodedata.normalize("NFKC", str(value)).casefold()
+    return re.sub(r"[^a-z0-9]+", "", text) or re.sub(r"[\W_]+", "", text)
 
 
 class SchemeError(ValueError):

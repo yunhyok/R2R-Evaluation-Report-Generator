@@ -200,6 +200,53 @@ def test_label_kind_reads_inspector_matrix_and_long_exports(tmp_path: Path) -> N
     assert google.raw_labels == (core.MISSING_LABEL, "GOOD")
 
 
+def test_inspector_long_export_reads_the_verdict_column_whatever_its_case(tmp_path: Path) -> None:
+    rows = [
+        {
+            "Image_Path": f"C:/slices/20260731_7kgf_sam1_rgb_{r}_{n}.png",
+            "Provider": "gemini",
+            "Model_ID": "g-flash",
+            "Status": "succeeded",
+            "Verdict": OPTICAL[index % 3],
+        }
+        for index, (r, n) in enumerate(GRID)
+    ]
+    dataset = core.parse_dataset(
+        _csv(tmp_path / "long.csv", rows), "label", model_column="gemini:g-flash"
+    )
+    assert dataset.raw_labels == OPTICAL  # every verdict used to be read as (missing)
+
+
+def test_inspector_matrix_maps_every_unfinished_task_status_to_missing(tmp_path: Path) -> None:
+    # Printed-Device-AI-Inspector writes the task status into the matrix cell of every task
+    # that did not succeed; these are all the values of its TaskStatus besides "succeeded".
+    statuses = (
+        "pending",
+        "running",
+        "retryable_failed",
+        "terminal_failed",
+        "unknown_outcome",
+        "cancelled",
+        "interrupted",
+    )
+    rows = [
+        {
+            "image_path": f"C:/slices/20260731_7kgf_sam1_rgb_{r}_{n}.png",
+            "image_sha256": "abc",
+            "agreement": "single",
+            "gemini:g-flash": statuses[index] if index < len(statuses) else OPTICAL[index % 3],
+            "gemini:g-flash actual_model_id": "g-flash",
+            "gemini:g-flash reason": "",
+        }
+        for index, (r, n) in enumerate(GRID)
+    ]
+    matrix = _csv(tmp_path / "matrix.csv", rows)
+    dataset = core.parse_dataset(matrix, "label", model_column="gemini:g-flash")
+    values = [record.value for record in dataset.sheets[0].records]
+    assert values[: len(statuses)] == [core.MISSING_LABEL] * len(statuses)
+    assert set(dataset.raw_labels) == {*OPTICAL, core.MISSING_LABEL}
+
+
 # ------------------------------------------------------------------------ profiles
 
 
@@ -1043,3 +1090,48 @@ def test_partial_blocks_are_opt_in_and_reported(tmp_path: Path) -> None:
     groups = {r[1]: r for r in summary if r and r[0] in roles}
     assert groups["Electrical"][7] == "complete"
     assert groups["o"][7] == "partial: 1 of 1 samples, min 480/988"
+
+
+def test_labels_and_names_without_ascii_letters_stay_distinct(tmp_path: Path) -> None:
+    # "양품"/"불량" contain no ASCII letter or digit; an empty key made them one label.
+    from r2r_evaluation_report import workbook
+
+    for normalise in (core._normalise, schemes.normalise, assoc._key, workbook._norm):
+        assert normalise("양품") != normalise("불량") and normalise(" 양품 ") == normalise("양품")
+        assert normalise("No-Gate Effect") == "nogateeffect" and normalise(" - ") == ""
+
+    def half(index, _r, _n):
+        return "양품" if index % 2 else "불량"
+
+    def quarter(index, _r, _n):
+        return "양품" if index % 4 else "불량"
+
+    side_a = _csv(tmp_path / "a.csv", _rows("s1", "label", half))
+    side_b = _csv(tmp_path / "b.csv", _rows("s1", "label", quarter))
+    assert core.parse_dataset(side_a, "label").raw_labels == ("불량", "양품")
+    identity = {"양품": "양품", "불량": "불량"}
+    spec = profile.ReportProfile(
+        (profile.DatasetSpec("a", str(side_a)), profile.DatasetSpec("b", str(side_b))),
+        (
+            profile.ComparisonSpec(
+                "ref",
+                "reference",
+                "a",
+                "b",
+                mapping_a=identity,
+                mapping_b=identity,
+                categories=("양품", "불량"),
+            ),
+        ),
+    )
+    result = profile.evaluate_profile(spec)
+    assert not result.blocked, result.errors
+    assert set(result.labels("a")) == {"양품", "불량"}
+    metrics = result.comparisons[0].overall.metrics
+    assert metrics.labels == ("양품", "불량") and metrics.matrix == ((494, 0), (247, 247))
+
+    names = _csv(
+        tmp_path / "names.csv",
+        [*_rows("상부", "Status", lambda *_: "Pass"), *_rows("하부", "Status", lambda *_: "Pass")],
+    )
+    assert [s.title for s in core.parse_dataset(names, "measurement").sheets] == ["상부", "하부"]

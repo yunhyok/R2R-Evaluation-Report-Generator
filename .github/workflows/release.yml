@@ -67,7 +67,9 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ./scripts/verify_install_paths.ps1 -Installer 'dist/installer/R2R-Evaluation-Report-Generator-0.9.2-setup.exe'
+        run: |
+          $version = (python -c "from r2r_evaluation_report import __version__; print(__version__)").Trim()
+          ./scripts/verify_install_paths.ps1 -Installer "dist/installer/R2R-Evaluation-Report-Generator-$version-setup.exe"
 
       - name: Collect release notes for this version
         run: python scripts/release_notes.py

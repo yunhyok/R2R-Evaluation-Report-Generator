@@ -1509,12 +1509,17 @@ class WizardWindow(QMainWindow):
                 self.status_label.setText("완료했습니다.")
 
     def _set_busy(self, busy: bool) -> None:
+        # The cancel button lives on the last page: disabling the whole stack would
+        # disable it too (a child of a disabled widget cannot be enabled).
         for widget in (
-            self.stack,
+            *(self.stack.widget(index) for index in range(self.stack.count() - 1)),
             self.back_button,
             self.next_button,
             self.generate_button,
             self.preflight_button,
+            self.open_workbook_button,
+            self.open_color_button,
+            self.open_folder_button,
         ):
             widget.setEnabled(not busy)
         self.cancel_button.setEnabled(busy)
@@ -1525,6 +1530,15 @@ class WizardWindow(QMainWindow):
         self.cancel_event.set()
         self.cancel_button.setEnabled(False)
         self.status_label.setText("취소 요청을 보냈습니다…")
+
+    def closeEvent(self, event) -> None:
+        # Qt aborts the process when a QThread is destroyed while it still runs:
+        # ask the job to stop and let it finish (and roll back) before closing.
+        thread = self._thread
+        if thread is not None and thread.isRunning():
+            self.cancel_event.set()
+            thread.wait()
+        super().closeEvent(event)
 
     def _error(self, message: str) -> None:
         self.status_label.setText(message)

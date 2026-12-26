@@ -47,7 +47,8 @@ Z95 = 1.959963984540054
 
 def _key(label: object) -> str:
     """Case/spacing/punctuation-insensitive label key (same rule as :mod:`core`)."""
-    return re.sub(r"[^a-z0-9]+", "", unicodedata.normalize("NFKC", str(label)).casefold())
+    text = unicodedata.normalize("NFKC", str(label)).casefold()
+    return re.sub(r"[^a-z0-9]+", "", text) or re.sub(r"[\W_]+", "", text)
 
 
 COCHRAN_MIN_EXPECTED = 5.0

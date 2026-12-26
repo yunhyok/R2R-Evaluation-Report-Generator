@@ -42,3 +42,37 @@ def test_profile_cli_generates_next_to_profile(tmp_path: Path, capsys) -> None:
     custom = tmp_path / "custom" / "report.xlsx"
     assert cli.main(["--profile", str(profile_path), "--output", str(custom)]) == 0
     assert custom.is_file()
+
+
+def test_profile_cli_never_replaces_an_input_workbook(tmp_path: Path) -> None:
+    import pytest
+    from openpyxl import Workbook
+
+    from r2r_evaluation_report.core import DataContractError
+    from r2r_evaluation_report.profile import DatasetSpec, ReportProfile
+
+    def source(path: Path) -> bytes:
+        workbook = Workbook()
+        workbook.active.append(["Name", "Row", "Node", "Status"])
+        for row in range(1, 27):
+            for node in range(1, 39):
+                workbook.active.append(["S1", row, node, "Pass"])
+        workbook.save(path)
+        return path.read_bytes()
+
+    # "measure.json" next to "measure.xlsx": the default destination is the input itself.
+    measure = tmp_path / "measure.xlsx"
+    original = source(measure)
+    ReportProfile((DatasetSpec("m", str(measure)),)).save(tmp_path / "measure.json")
+    with pytest.raises(DataContractError, match="입력 파일"):
+        cli.main(["--profile", str(tmp_path / "measure.json")])
+    assert measure.read_bytes() == original
+
+    # The colour-only sibling of the requested output is an input.
+    sibling = tmp_path / "run-color-only.xlsx"
+    original = source(sibling)
+    ReportProfile((DatasetSpec("m", str(sibling)),)).save(tmp_path / "profile.json")
+    output = tmp_path / "run.xlsx"
+    with pytest.raises(DataContractError, match="입력 파일"):
+        cli.main(["--profile", str(tmp_path / "profile.json"), "--output", str(output)])
+    assert sibling.read_bytes() == original and not output.exists()

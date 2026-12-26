@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import csv
 from pathlib import Path
+from threading import Event
+from time import sleep
 
 import pytest
 from openpyxl import load_workbook
@@ -667,3 +669,50 @@ def test_output_page_offers_the_transfer_curve_grid_option(qtbot, files, tmp_pat
     again.sweeps_check.setChecked(True)
     again.output_edit.setText(str(tmp_path / "out.xlsx"))
     assert "transfer curve 격자 포함" in again._summary_text()
+
+
+def test_cancel_button_stays_clickable_while_a_job_runs(qtbot) -> None:
+    window = WizardWindow(test_mode=True, registry=schemes.load_registry(user_path="/nonexistent"))
+    qtbot.addWidget(window)
+    window._go(4)
+    seen: dict[str, bool] = {}
+
+    def job(_progress):
+        seen["cancel_enabled"] = window.cancel_button.isEnabled()
+        window.cancel_button.click()  # a disabled button ignores the click
+        seen["cancel_requested"] = window.cancel_event.is_set()
+        seen["inputs_locked"] = not (
+            window.stack.widget(0).isEnabled()
+            or window.generate_button.isEnabled()
+            or window.open_workbook_button.isEnabled()
+        )
+
+    window._run(job, lambda _result: None, "busy")
+    assert seen == {"cancel_enabled": True, "cancel_requested": True, "inputs_locked": True}
+    assert not window.cancel_button.isEnabled()
+    assert window.stack.widget(0).isEnabled() and window.generate_button.isEnabled()
+
+
+def test_closing_the_window_stops_the_running_job_first(qtbot) -> None:
+    window = WizardWindow(registry=schemes.load_registry(user_path="/nonexistent"))
+    qtbot.addWidget(window)
+    started = Event()
+
+    def job(_progress):
+        started.set()
+        while not window.cancel_event.is_set():
+            sleep(0.005)
+        raise wizard_backend.GenerationCancelled()
+
+    window._run(job, lambda _result: None, "busy")
+    thread = window._thread
+    assert thread is not None
+    try:
+        assert started.wait(5)
+        window.close()
+        # Qt aborts the process when a QThread is destroyed while it still runs.
+        assert window.cancel_event.is_set() and thread.isFinished()
+    finally:
+        window.cancel_event.set()
+        thread.wait(5000)
+    qtbot.waitUntil(lambda: window._thread is None, timeout=3000)

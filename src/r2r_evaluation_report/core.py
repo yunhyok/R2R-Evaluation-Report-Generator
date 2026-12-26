@@ -60,7 +60,10 @@ class DataContractError(ValueError):
 
 
 def _normalise(value: object) -> str:
-    return re.sub(r"[^a-z0-9]+", "", unicodedata.normalize("NFKC", str(value)).casefold())
+    text = unicodedata.normalize("NFKC", str(value)).casefold()
+    # Text without an ASCII letter or digit (e.g. Korean labels and sample names) keeps
+    # its own letters: an empty key would make all such labels one and the same.
+    return re.sub(r"[^a-z0-9]+", "", text) or re.sub(r"[\W_]+", "", text)
 
 
 _NAME_ALIASES = ("name", "sample name", "sample", "device name", "id")
@@ -110,6 +113,9 @@ _NO_VERDICT_VALUES = frozenset(
         "null",
         "nan",
         "failed",
+        "retryablefailed",
+        "terminalfailed",
+        "interrupted",
         "unknownoutcome",
         "skipped",
         "cancelled",
@@ -718,6 +724,7 @@ def _inspector_rows(
         provider_header = next((h for h in headers if _normalise(h) == "provider"), None)
         model_header = next((h for h in headers if _normalise(h) == "modelid"), None)
         status_header = next((h for h in headers if _normalise(h) == "status"), None)
+        verdict_header = next(h for h in headers if _normalise(h) == "verdict")
         if not provider_header or not model_header:
             raise DataContractError(f"{context}: long export needs provider and model_id")
     elif model_column not in headers:
@@ -738,7 +745,7 @@ def _inspector_rows(
             key = f"{row.get(provider_header, '')}:{row.get(model_header, '')}"
             if key != model_column:
                 continue
-            value = row.get("verdict")
+            value = row.get(verdict_header)
             if status_header and _normalise(row.get(status_header)) not in {"", "succeeded"}:
                 value = None
         else:
@@ -819,6 +826,8 @@ def _read_csv(path: Path) -> tuple[list[str], list[dict[str, str]], str]:
                 reader = csv.DictReader(handle)
                 if not reader.fieldnames:
                     raise DataContractError("CSV has no header row")
+                # Header matching strips the names, so the row keys must be stripped too.
+                reader.fieldnames = [name.strip() for name in reader.fieldnames]
                 return list(reader.fieldnames), list(reader), encoding
         except UnicodeDecodeError as error:
             last_error = error
@@ -1247,6 +1256,10 @@ def _parse(
                 worksheet.iter_rows(
                     min_row=info.header_row, max_row=info.header_row, values_only=True
                 )
+            )
+            # Header matching strips the names, so the row keys must be stripped too.
+            header_values = tuple(
+                header.strip() if isinstance(header, str) else header for header in header_values
             )
             metadata = SourceMetadata(
                 base_metadata.path,

@@ -118,7 +118,7 @@ def _text(value: Any, default: str = "") -> str:
 
 def _norm(value: Any) -> str:
     text = unicodedata.normalize("NFKC", _text(value)).casefold()
-    return re.sub(r"[^a-z0-9]+", "", text)
+    return re.sub(r"[^a-z0-9]+", "", text) or re.sub(r"[\W_]+", "", text)
 
 
 def _samples(evaluation: Any) -> list[Any]:
@@ -1877,6 +1877,19 @@ def verify_workbook(path: str | Path) -> None:
     verify_workbook_structure(path)
 
 
+def _keep_text_literal(workbook: Workbook) -> None:
+    """Store every string that starts with ``=`` as text; no report cell is a formula.
+
+    openpyxl turns such a string into a formula, so a label, sample name or title
+    copied from a source file would be evaluated by Excel instead of being shown.
+    """
+    for worksheet in workbook.worksheets:
+        # Only the cells that exist: iter_rows() would create every empty cell in between.
+        for cell in worksheet._cells.values():
+            if cell.data_type == "f":
+                cell.data_type = "s"
+
+
 def _render_verified(
     path: Path,
     evaluation: Any,
@@ -1896,6 +1909,7 @@ def _render_verified(
             render_profile_workbook(
                 workbook, evaluation, cancel_check, show_map_codes=show_map_codes
             )
+            _keep_text_literal(workbook)
             workbook.save(path)
             workbook.close()
             workbook = None
@@ -1919,6 +1933,7 @@ def _render_verified(
             _summary_sheet(workbook, evaluation, samples)
         if _cancelled(cancel_check):
             raise WorkbookCancelled("Workbook generation was cancelled")
+        _keep_text_literal(workbook)
         workbook.save(path)
         workbook.close()
         workbook = None
