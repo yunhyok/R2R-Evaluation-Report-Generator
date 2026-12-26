@@ -1509,12 +1509,17 @@ class WizardWindow(QMainWindow):
                 self.status_label.setText("완료했습니다.")
 
     def _set_busy(self, busy: bool) -> None:
+        # The cancel button lives on the last page: disabling the whole stack would
+        # disable it too (a child of a disabled widget cannot be enabled).
         for widget in (
-            self.stack,
+            *(self.stack.widget(index) for index in range(self.stack.count() - 1)),
             self.back_button,
             self.next_button,
             self.generate_button,
             self.preflight_button,
+            self.open_workbook_button,
+            self.open_color_button,
+            self.open_folder_button,
         ):
             widget.setEnabled(not busy)
         self.cancel_button.setEnabled(busy)
