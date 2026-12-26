@@ -1,6 +1,10 @@
 name: Windows validation
 
 on:
+  # Validate the default branch after every merge as well, so a release is
+  # always built from a commit whose checks are visible.
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
