@@ -246,3 +246,34 @@ def test_real_adapter_handles_multi_name_mapping_and_binary_rules(tmp_path: Path
     assert generated["output_path"] == str(output)
     assert Path(generated["color_only_path"]).is_file()
     assert output.is_file()
+
+
+class _RunsUntilCancelled:
+    def __init__(self) -> None:
+        self.started = Event()
+
+    def preflight(self, context: WorkflowContext) -> dict:
+        self.started.set()
+        while not context.cancel_event.is_set():
+            sleep(0.005)
+        raise OperationCancelled()
+
+    generate = preflight
+
+
+def test_closing_the_window_stops_the_running_job_first(qtbot) -> None:
+    adapter = _RunsUntilCancelled()
+    window = MainWindow(adapter=adapter, test_mode=True)
+    qtbot.addWidget(window)
+    window._start_operation("preflight")
+    thread = window._thread
+    assert thread is not None
+    try:
+        assert adapter.started.wait(5)
+        window.close()
+        # Qt aborts the process when a QThread is destroyed while it still runs.
+        assert window.cancel_event.is_set() and thread.isFinished()
+    finally:
+        window.cancel_event.set()
+        thread.wait(5000)
+    qtbot.waitUntil(lambda: window._thread is None, timeout=3000)

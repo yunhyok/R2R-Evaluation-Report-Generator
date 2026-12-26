@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import csv
 from pathlib import Path
+from threading import Event
+from time import sleep
 
 import pytest
 from openpyxl import load_workbook
@@ -689,3 +691,28 @@ def test_cancel_button_stays_clickable_while_a_job_runs(qtbot) -> None:
     assert seen == {"cancel_enabled": True, "cancel_requested": True, "inputs_locked": True}
     assert not window.cancel_button.isEnabled()
     assert window.stack.widget(0).isEnabled() and window.generate_button.isEnabled()
+
+
+def test_closing_the_window_stops_the_running_job_first(qtbot) -> None:
+    window = WizardWindow(registry=schemes.load_registry(user_path="/nonexistent"))
+    qtbot.addWidget(window)
+    started = Event()
+
+    def job(_progress):
+        started.set()
+        while not window.cancel_event.is_set():
+            sleep(0.005)
+        raise wizard_backend.GenerationCancelled()
+
+    window._run(job, lambda _result: None, "busy")
+    thread = window._thread
+    assert thread is not None
+    try:
+        assert started.wait(5)
+        window.close()
+        # Qt aborts the process when a QThread is destroyed while it still runs.
+        assert window.cancel_event.is_set() and thread.isFinished()
+    finally:
+        window.cancel_event.set()
+        thread.wait(5000)
+    qtbot.waitUntil(lambda: window._thread is None, timeout=3000)

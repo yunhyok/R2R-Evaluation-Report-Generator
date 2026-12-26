@@ -1531,6 +1531,15 @@ class WizardWindow(QMainWindow):
         self.cancel_button.setEnabled(False)
         self.status_label.setText("취소 요청을 보냈습니다…")
 
+    def closeEvent(self, event) -> None:
+        # Qt aborts the process when a QThread is destroyed while it still runs:
+        # ask the job to stop and let it finish (and roll back) before closing.
+        thread = self._thread
+        if thread is not None and thread.isRunning():
+            self.cancel_event.set()
+            thread.wait()
+        super().closeEvent(event)
+
     def _error(self, message: str) -> None:
         self.status_label.setText(message)
         if not self.test_mode:

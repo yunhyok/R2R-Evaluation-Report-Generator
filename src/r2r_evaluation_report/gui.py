@@ -791,6 +791,15 @@ class MainWindow(QMainWindow):
                 "취소 요청을 보냈습니다. 현재 단계가 안전하게 끝나면 중단합니다…"
             )
 
+    def closeEvent(self, event) -> None:
+        # Qt aborts the process when a QThread is destroyed while it still runs:
+        # ask the job to stop and let it finish (and roll back) before closing.
+        thread = self._thread
+        if thread is not None and thread.isRunning():
+            self.cancel_event.set()
+            thread.wait()
+        super().closeEvent(event)
+
     @Slot(int, str)
     def _update_progress(self, value: int, text: str) -> None:
         self.progress_bar.setValue(value)
